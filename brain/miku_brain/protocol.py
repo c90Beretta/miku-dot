@@ -74,6 +74,7 @@ class ConfigPatchRequest(BaseModel):
     tts_speed: float | None = Field(default=None, ge=0.5, le=2.0)
     wakeword_threshold: float | None = Field(default=None, ge=0.01, le=0.95)
     stt_language: str | None = None
+    weather_default_city: str | None = None
 
 
 class LLMTestRequest(BaseModel):
@@ -85,6 +86,44 @@ class LLMTestRequest(BaseModel):
 
 class VolumeRequest(BaseModel):
     level: int = Field(..., ge=0, le=100)
+
+
+class MediaPlayRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300)
+    album: bool = False
+    added_by: str = "Consola"
+
+
+class PlaylistCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = ""
+
+
+class PlaylistTrackRequest(BaseModel):
+    query: str | None = None
+
+
+class PlaylistPlayRequest(BaseModel):
+    shuffle: bool = False
+
+
+class JamStartRequest(BaseModel):
+    theme: str = ""
+    host: str = "Anfitrión"
+
+
+class JamJoinRequest(BaseModel):
+    participant: str = Field(..., min_length=1, max_length=60)
+
+
+class JamAddRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300)
+    added_by: str = "Invitado"
+
+
+class JamVoteRequest(BaseModel):
+    track_id: str
+    voter: str = "Invitado"
 
 
 def make_state_msg(state: PipelineState, detail: str = "") -> dict[str, Any]:

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miku Jam · Sala Colaborativa</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .jam-wrap { max-width: 680px; margin: 24px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+    .jam-card { background: var(--surface-panel); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .jam-title { margin: 0; font-size: 1.25rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot connected"></span>
+      <h1>Miku Jam</h1>
+      <span class="brand-sub">Cola colaborativa en vivo</span>
+    </div>
+    <a class="pill link-pill" href="/">← Consola principal</a>
+  </header>
+
+  <main class="jam-wrap">
+    <section class="jam-card">
+      <h2 class="jam-title" id="room-name">Cargando sesión Jam...</h2>
+      <div id="room-meta" class="list-item-sub"></div>
+      <div class="now-playing-card">
+        <div class="np-head"><span class="np-badge playing" id="jam-np-state">Sonando</span></div>
+        <div class="np-title" id="jam-np-title">Nada reproduciéndose</div>
+        <div class="np-artist" id="jam-np-artist">Agrega una canción abajo</div>
+      </div>
+    </section>
+
+    <section class="jam-card">
+      <div class="field">
+        <label for="guest-name">Tu nombre en la Jam</label>
+        <input type="text" id="guest-name" placeholder="Ej. Alex" value="Invitado">
+      </div>
+      <div class="inline-form">
+        <input type="text" id="guest-song" placeholder="Pide una canción o artista para la Jam...">
+        <button class="btn primary" id="btn-guest-add">Agregar canción</button>
+      </div>
+      <span class="inline-feedback" id="guest-feedback"></span>
+    </section>
+
+    <section class="jam-card">
+      <div class="panel-head" style="margin:0">
+        <h2>Cola por votos</h2>
+        <button class="btn ghost small" id="btn-refresh">Actualizar</button>
+      </div>
+      <div class="list-box" id="guest-queue" style="max-height:360px"></div>
+    </section>
+  </main>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    const savedName = localStorage.getItem("miku_jam_name");
+    if (savedName) el("guest-name").value = savedName;
+    el("guest-name").addEventListener("change", () => {
+      localStorage.setItem("miku_jam_name", el("guest-name").value.trim() || "Invitado");
+    });
+
+    function render(data) {
+      const media = data.media || {};
+      const jam = data.jam;
+      if (jam && jam.active) {
+        el("room-name").textContent = `${jam.name} (${jam.code})`;
+        el("room-meta").textContent = `Participantes: ${jam.participants.join(", ")}`;
+      } else {
+        el("room-name").textContent = "Sin Jam activa todavía";
+        el("room-meta").textContent = "Agrega una canción abajo para iniciar una Jam automáticamente.";
+      }
+
+      if (media.current_track) {
+        el("jam-np-title").textContent = media.current_track.title;
+        el("jam-np-artist").textContent = media.current_track.artist;
+        el("jam-np-state").textContent = media.state === "playing" ? "Sonando ahora" : "En pausa";
+      } else {
+        el("jam-np-title").textContent = "Esperando canciones";
+        el("jam-np-artist").textContent = "Sé el primero en pedir una pista";
+      }
+
+      const box = el("guest-queue");
+      box.innerHTML = "";
+      const q = (jam && jam.queue) || [];
+      if (!q.length) {
+        box.innerHTML = '<div class="list-item-sub">La cola está vacía.</div>';
+        return;
+      }
+      for (const tr of q) {
+        const row = document.createElement("div");
+        row.className = "list-item";
+        row.innerHTML = `
+          <div class="list-item-main">
+            <div class="list-item-title"></div>
+            <div class="list-item-sub"></div>
+          </div>
+          <button class="btn small primary">▲ ${tr.votes}</button>`;
+        row.querySelector(".list-item-title").textContent = tr.title;
+        row.querySelector(".list-item-sub").textContent = `${tr.artist} · por ${tr.added_by}`;
+        row.querySelector("button").addEventListener("click", async () => {
+          await fetch("/api/jam/vote", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ track_id: tr.id, voter: el("guest-name").value.trim() || "Invitado" }),
+          });
+          load();
+        });
+        box.appendChild(row);
+      }
+    }
+
+    async function load() {
+      const r = await fetch("/api/jam");
+      if (r.ok) render(await r.json());
+    }
+
+    el("btn-refresh").addEventListener("click", load);
+    el("btn-guest-add").addEventListener("click", async () => {
+      const q = el("guest-song").value.trim();
+      if (!q) return;
+      const who = el("guest-name").value.trim() || "Invitado";
+      el("guest-song").value = "";
+      el("guest-feedback").textContent = "Agregando a la Jam...";
+      const r = await fetch("/api/jam/tracks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, added_by: who }),
+      });
+      const d = await r.json();
+      el("guest-feedback").textContent = d.spoken || "Listo.";
+      load();
+    });
+
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws/monitor`);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "media_updated") render({ jam: msg.media.jam, media: msg.media });
+    };
+    load();
+  </script>
+</body>
+</html>

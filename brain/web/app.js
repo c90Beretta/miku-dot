@@ -27,6 +27,17 @@
 
   const el = (id) => document.getElementById(id);
 
+  // Live clock pill
+  function tickClock() {
+    const now = new Date();
+    el("pill-clock").textContent = now.toLocaleTimeString("es-MX", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  tickClock();
+  setInterval(tickClock, 15000);
+
   // Build 12 arc segments for the Echo Dot translucent light ring
   const ledArcs = [];
   function buildLedRing() {
@@ -112,6 +123,144 @@
     );
   }
 
+  function setFeedback(id, text, ok = true) {
+    const node = el(id);
+    if (!node) return;
+    node.textContent = text;
+    node.className = `inline-feedback ${ok ? "ok" : "err"}`;
+  }
+
+  function renderMedia(media) {
+    if (!media) return;
+    const badge = el("np-state-badge");
+    const isPlaying = media.state === "playing";
+    badge.textContent = isPlaying ? `Sonando (${media.backend})` : media.state === "paused" ? "En pausa" : "Detenido";
+    badge.classList.toggle("playing", isPlaying);
+
+    el("np-vol-label").textContent = `Vol ${media.volume}%`;
+    el("media-volume-slider").value = media.volume;
+
+    if (media.current_track) {
+      el("np-title").textContent = media.current_track.title;
+      const alb = media.current_track.album ? ` · ${media.current_track.album}` : "";
+      el("np-artist").textContent = `${media.current_track.artist}${alb}`;
+    } else {
+      el("np-title").textContent = "Nada reproduciéndose";
+      el("np-artist").textContent = "Pide una canción, álbum o inicia una Jam";
+    }
+
+    // Playlists list
+    const plBox = el("playlists-list");
+    plBox.innerHTML = "";
+    const pls = media.playlists || [];
+    if (!pls.length) {
+      plBox.innerHTML = '<div class="list-item-sub">Aún no tienes playlists. Crea una arriba.</div>';
+    } else {
+      for (const pl of pls) {
+        const row = document.createElement("div");
+        row.className = "list-item";
+        row.innerHTML = `
+          <div class="list-item-main">
+            <div class="list-item-title"></div>
+            <div class="list-item-sub">${pl.tracks.length} canción(es)</div>
+          </div>
+          <div class="list-item-actions">
+            <button class="btn small primary" data-play="${pl.name}">▶</button>
+            <button class="btn small" data-shuffle="${pl.name}" title="Aleatorio">🔀</button>
+            <button class="btn small danger" data-del="${pl.name}" title="Eliminar">✕</button>
+          </div>`;
+        row.querySelector(".list-item-title").textContent = pl.name;
+        row.querySelector("[data-play]").addEventListener("click", async () => {
+          const r = await fetch(`/api/playlists/${encodeURIComponent(pl.name)}/play`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ shuffle: false }),
+          });
+          const d = await r.json();
+          setFeedback("music-feedback", d.spoken || "Reproduciendo playlist.", d.ok);
+        });
+        row.querySelector("[data-shuffle]").addEventListener("click", async () => {
+          const r = await fetch(`/api/playlists/${encodeURIComponent(pl.name)}/play`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ shuffle: true }),
+          });
+          const d = await r.json();
+          setFeedback("music-feedback", d.spoken || "Playlist en aleatorio.", d.ok);
+        });
+        row.querySelector("[data-del]").addEventListener("click", async () => {
+          await fetch(`/api/playlists/${encodeURIComponent(pl.name)}`, { method: "DELETE" });
+        });
+        plBox.appendChild(row);
+      }
+    }
+
+    // Standard Queue list
+    const qBox = el("queue-list");
+    qBox.innerHTML = "";
+    const queue = media.queue || [];
+    if (!queue.length) {
+      qBox.innerHTML = '<div class="list-item-sub">Cola vacía. Pide un álbum o playlist para llenarla.</div>';
+    } else {
+      for (const tr of queue) {
+        const row = document.createElement("div");
+        row.className = "list-item";
+        row.innerHTML = `
+          <div class="list-item-main">
+            <div class="list-item-title"></div>
+            <div class="list-item-sub"></div>
+          </div>`;
+        row.querySelector(".list-item-title").textContent = tr.title;
+        row.querySelector(".list-item-sub").textContent = `${tr.artist}${tr.album ? " · " + tr.album : ""}`;
+        qBox.appendChild(row);
+      }
+    }
+
+    // Collaborative Jam panel
+    const jamBanner = el("jam-banner");
+    const jamList = el("jam-queue-list");
+    jamList.innerHTML = "";
+    if (media.jam && media.jam.active) {
+      const j = media.jam;
+      const jamUrl = `${location.origin}/jam`;
+      jamBanner.classList.add("active");
+      jamBanner.innerHTML = `
+        <strong>${j.name}</strong> · Código: <span class="mono">${j.code}</span> ·
+        Participantes (${j.participants.length}): ${j.participants.join(", ")}<br>
+        Enlace invitados Wi-Fi: <a class="mono" style="color:var(--miku-bright)" href="${jamUrl}" target="_blank">${jamUrl}</a>
+      `;
+      if (!j.queue.length) {
+        jamList.innerHTML = '<div class="list-item-sub">Cola de la Jam vacía — agrega canciones arriba o desde /jam.</div>';
+      } else {
+        for (const tr of j.queue) {
+          const row = document.createElement("div");
+          row.className = "list-item";
+          row.innerHTML = `
+            <div class="list-item-main">
+              <div class="list-item-title"></div>
+              <div class="list-item-sub"></div>
+            </div>
+            <div class="list-item-actions">
+              <button class="btn small">▲ ${tr.votes}</button>
+            </div>`;
+          row.querySelector(".list-item-title").textContent = tr.title;
+          row.querySelector(".list-item-sub").textContent = `${tr.artist} · añadida por ${tr.added_by}`;
+          row.querySelector("button").addEventListener("click", async () => {
+            await fetch("/api/jam/vote", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ track_id: tr.id, voter: "Consola" }),
+            });
+          });
+          jamList.appendChild(row);
+        }
+      }
+    } else {
+      jamBanner.classList.remove("active");
+      jamBanner.textContent = 'No hay una sesión Jam activa. Inicia una arriba o dile a Miku: "organiza una jam de rock".';
+    }
+  }
+
   function renderStatus(snap) {
     state.status = snap;
     const { wakeword, tts, llm, stt } = snap.engines;
@@ -160,6 +309,16 @@
       }
     }
 
+    // Weather city
+    if (snap.weather) {
+      el("weather-city-input").value = snap.weather.default_city || "";
+    }
+
+    // Media & Jam
+    if (snap.media) {
+      renderMedia(snap.media);
+    }
+
     // LLM profiles form
     const profSel = el("llm-profile-select");
     profSel.innerHTML = "";
@@ -191,7 +350,6 @@
     el("wake-threshold-val").textContent = Number(wakeword.threshold).toFixed(2);
     el("stt-lang").value = stt.language || "es";
 
-    // Transcripts
     renderTranscripts(snap.transcripts || []);
   }
 
@@ -227,21 +385,12 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  function setFeedback(id, text, ok = true) {
-    const node = el(id);
-    node.textContent = text;
-    node.className = `inline-feedback ${ok ? "ok" : "err"}`;
-  }
-
-  // Live Monitor WebSocket
   function connectMonitor() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const ws = new WebSocket(`${proto}://${location.host}/ws/monitor`);
     state.monitorWs = ws;
 
-    ws.onopen = () => {
-      el("ws-indicator").classList.add("connected");
-    };
+    ws.onopen = () => el("ws-indicator").classList.add("connected");
     ws.onclose = () => {
       el("ws-indicator").classList.remove("connected");
       setTimeout(connectMonitor, 2000);
@@ -250,6 +399,8 @@
       const msg = JSON.parse(ev.data);
       if (msg.type === "snapshot" || msg.type === "config_updated") {
         renderStatus(msg.status);
+      } else if (msg.type === "media_updated") {
+        renderMedia(msg.media);
       } else if (msg.type === "satellite_connected" || msg.type === "satellite_disconnected") {
         refreshStatus();
       } else if (msg.type === "satellite_state") {
@@ -272,12 +423,10 @@
 
   async function refreshStatus() {
     const resp = await fetch("/api/status");
-    if (resp.ok) {
-      renderStatus(await resp.json());
-    }
+    if (resp.ok) renderStatus(await resp.json());
   }
 
-  // Browser Virtual Echo Dot Satellite (16kHz PCM mic uplink + Kokoro PCM downlink)
+  // Browser Virtual Echo Dot Satellite
   function downsampleTo16k(float32, inputRate) {
     if (inputRate === 16000) {
       const out = new Int16Array(float32.length);
@@ -319,7 +468,6 @@
       stopBrowserMic();
       return;
     }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
@@ -350,7 +498,7 @@
         const proc = ctx.createScriptProcessor(4096, 1, 1);
         proc.onaudioprocess = (ev) => {
           if (ws.readyState !== WebSocket.OPEN) return;
-          if (state.ringState === "speaking") return; // prevent acoustic feedback
+          if (state.ringState === "speaking") return;
           const input = ev.inputBuffer.getChannelData(0);
           ws.send(downsampleTo16k(input, ctx.sampleRate));
         };
@@ -385,31 +533,17 @@
 
   function stopBrowserMic() {
     state.browserMicActive = false;
-    if (state.micProcessor) {
-      state.micProcessor.disconnect();
-      state.micProcessor = null;
-    }
-    if (state.micStream) {
-      state.micStream.getTracks().forEach((t) => t.stop());
-      state.micStream = null;
-    }
-    if (state.browserSatWs) {
-      state.browserSatWs.close();
-      state.browserSatWs = null;
-    }
-    if (state.audioCtx) {
-      state.audioCtx.close();
-      state.audioCtx = null;
-    }
+    if (state.micProcessor) { state.micProcessor.disconnect(); state.micProcessor = null; }
+    if (state.micStream) { state.micStream.getTracks().forEach((t) => t.stop()); state.micStream = null; }
+    if (state.browserSatWs) { state.browserSatWs.close(); state.browserSatWs = null; }
+    if (state.audioCtx) { state.audioCtx.close(); state.audioCtx = null; }
     const btn = el("btn-browser-mic");
     btn.textContent = "Conectar micrófono de esta PC";
     btn.classList.remove("danger");
     btn.classList.add("primary");
   }
 
-  // Wire UI Events
   function wireEvents() {
-    // Tabs
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
@@ -441,11 +575,8 @@
 
     el("btn-trigger-wake").addEventListener("click", () => callSat("wake"));
     el("btn-action").addEventListener("click", () => {
-      if (state.ringState === "speaking" || state.ringState === "thinking") {
-        callSat("interrupt");
-      } else {
-        callSat("wake");
-      }
+      if (state.ringState === "speaking" || state.ringState === "thinking") callSat("interrupt");
+      else callSat("wake");
     });
     el("btn-interrupt").addEventListener("click", () => callSat("interrupt"));
     el("btn-mute").addEventListener("click", () => {
@@ -455,13 +586,126 @@
         callSat("interrupt");
       }
     });
-    el("btn-vol-up").addEventListener("click", () => {
-      const sat = currentSat();
-      if (sat) callSat("volume", "POST", { level: Math.min(100, (sat.volume || 75) + 10) });
+    el("btn-vol-up").addEventListener("click", async () => {
+      const cur = Number(el("media-volume-slider").value || 70);
+      await fetch("/api/media/volume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ level: Math.min(100, cur + 10) }),
+      });
     });
-    el("btn-vol-down").addEventListener("click", () => {
-      const sat = currentSat();
-      if (sat) callSat("volume", "POST", { level: Math.max(0, (sat.volume || 75) - 10) });
+    el("btn-vol-down").addEventListener("click", async () => {
+      const cur = Number(el("media-volume-slider").value || 70);
+      await fetch("/api/media/volume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ level: Math.max(0, cur - 10) }),
+      });
+    });
+
+    // Media transport buttons
+    el("btn-media-prev").addEventListener("click", () => fetch("/api/media/previous", { method: "POST" }));
+    el("btn-media-next").addEventListener("click", () => fetch("/api/media/next", { method: "POST" }));
+    el("btn-media-stop").addEventListener("click", () => fetch("/api/media/stop", { method: "POST" }));
+    el("btn-media-toggle").addEventListener("click", () => {
+      const playing = state.status?.media?.state === "playing";
+      fetch(playing ? "/api/media/pause" : "/api/media/resume", { method: "POST" });
+    });
+    el("media-volume-slider").addEventListener("change", (e) => {
+      fetch("/api/media/volume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ level: Number(e.target.value) }),
+      });
+    });
+
+    // Music search & Playlists
+    const playMedia = async (album) => {
+      const q = el("media-search-input").value.trim();
+      if (!q) return;
+      setFeedback("music-feedback", album ? `Buscando álbum "${q}"...` : `Buscando "${q}"...`, true);
+      const r = await fetch("/api/media/play", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, album }),
+      });
+      const d = await r.json();
+      setFeedback("music-feedback", d.spoken || "Listo.", d.ok);
+    };
+    el("btn-play-song").addEventListener("click", () => playMedia(false));
+    el("btn-play-album").addEventListener("click", () => playMedia(true));
+
+    el("btn-create-playlist").addEventListener("click", async () => {
+      const name = el("playlist-new-name").value.trim();
+      if (!name) return;
+      el("playlist-new-name").value = "";
+      const r = await fetch("/api/playlists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const d = await r.json();
+      setFeedback("music-feedback", d.spoken, d.ok);
+    });
+
+    el("btn-add-current-pl").addEventListener("click", async () => {
+      const pls = state.status?.media?.playlists || [];
+      const target = pls.length ? pls[0].name : "Favoritas";
+      const r = await fetch(`/api/playlists/${encodeURIComponent(target)}/tracks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: null }),
+      });
+      const d = await r.json();
+      setFeedback("music-feedback", d.spoken, d.ok);
+    });
+
+    // Jam Controls
+    el("btn-jam-start").addEventListener("click", async () => {
+      const theme = el("jam-theme-input").value.trim();
+      setFeedback("jam-feedback", "Organizando Jam...", true);
+      const r = await fetch("/api/jam/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme, host: "Anfitrión" }),
+      });
+      const d = await r.json();
+      setFeedback("jam-feedback", d.spoken, d.ok);
+    });
+    el("btn-jam-stop").addEventListener("click", async () => {
+      const r = await fetch("/api/jam/stop", { method: "POST" });
+      const d = await r.json();
+      setFeedback("jam-feedback", d.spoken, d.ok);
+    });
+    el("btn-jam-add").addEventListener("click", async () => {
+      const q = el("jam-add-input").value.trim();
+      if (!q) return;
+      el("jam-add-input").value = "";
+      const r = await fetch("/api/jam/tracks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, added_by: "Consola" }),
+      });
+      const d = await r.json();
+      setFeedback("jam-feedback", d.spoken, d.ok);
+    });
+
+    // Weather Controls
+    el("btn-save-weather").addEventListener("click", async () => {
+      const city = el("weather-city-input").value.trim();
+      await fetch("/api/config", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ weather_default_city: city }),
+      });
+      el("weather-card").textContent = `Ciudad guardada: ${city}.`;
+    });
+    el("btn-check-weather").addEventListener("click", async () => {
+      const city = el("weather-city-input").value.trim();
+      el("weather-card").textContent = "Consultando Open-Meteo...";
+      const r = await fetch(`/api/skills/weather?city=${encodeURIComponent(city)}`);
+      const d = await r.json();
+      el("weather-card").textContent = d.spoken || "Sin datos.";
     });
 
     el("btn-clear-history").addEventListener("click", async () => {
@@ -518,12 +762,8 @@
         }),
       });
       const data = await resp.json();
-      if (data.ok) {
-        const count = (data.available_models || []).length;
-        setFeedback("llm-feedback", `Conectado (${count} modelos detectados).`, true);
-      } else {
-        setFeedback("llm-feedback", `Sin conexión: ${data.error}`, false);
-      }
+      if (data.ok) setFeedback("llm-feedback", `Conectado (${(data.available_models || []).length} modelos).`, true);
+      else setFeedback("llm-feedback", `Sin conexión: ${data.error}`, false);
     });
 
     el("tts-speed").addEventListener("input", (e) => {
@@ -560,8 +800,7 @@
       }
       const engine = resp.headers.get("X-Miku-TTS-Engine") || "tts";
       const blob = await resp.blob();
-      const audio = new Audio(URL.createObjectURL(blob));
-      audio.play();
+      new Audio(URL.createObjectURL(blob)).play();
       setFeedback("tts-feedback", `Reproduciendo (${engine}).`, true);
     });
 

@@ -102,6 +102,180 @@ html, body {
   color: var(--miku-bright);
 }
 
+.link-pill {
+  text-decoration: none;
+  color: var(--miku-bright);
+  border-color: rgba(57, 197, 187, 0.45);
+}
+
+.link-pill:hover {
+  background: rgba(57, 197, 187, 0.14);
+}
+
+/* Now Playing Card inside Hardware Bay */
+.now-playing-card {
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.np-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.np-badge {
+  font-size: 0.74rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--ink-secondary);
+}
+
+.np-badge.playing {
+  background: rgba(57, 197, 187, 0.18);
+  color: var(--miku-bright);
+}
+
+.np-vol-label {
+  color: var(--ink-muted);
+}
+
+.np-title {
+  font-weight: 600;
+  font-size: 0.94rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.np-artist {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.np-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.inline-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inline-form input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.inline-form.compact {
+  flex-wrap: nowrap;
+}
+
+.split-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .split-box {
+    grid-template-columns: 1fr;
+  }
+}
+
+.subcard {
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subcard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.subcard-head h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.list-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+}
+
+.list-item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.list-item-title {
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-item-sub {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.list-item-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.jam-banner,
+.weather-card {
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
+.jam-banner.active {
+  border-color: rgba(57, 197, 187, 0.45);
+  color: var(--ink-primary);
+}
+
 /* Main Deck Layout */
 .deck {
   max-width: 1280px;

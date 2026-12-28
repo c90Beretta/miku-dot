@@ -26,6 +26,20 @@ Corre **Alpine Linux + Kernel Linux MT8516** en el Echo Dot (o placa open-hardwa
 
 ---
 
+## Comandos de Voz Integrados (Sin Amazon)
+
+Miku responde al instante (<5 ms) a funciones de bocina inteligente con **pausa automática (ducking)** de música cuando la llamas, y envía el resto de preguntas a tu servidor IA local o de escritorio:
+
+- **Hora y fecha**: *"Miku, ¿qué hora es?"*, *"¿qué día es hoy?"*
+- **Clima en vivo (Open-Meteo, gratis sin API key)**: *"¿cómo está el clima?"*, *"¿qué clima hace en Monterrey?"*
+- **Ahora sonando**: *"¿qué canción está sonando?"* (lee tanto el reproductor integrado como Spotify/MPRIS en tu PC)
+- **Control de reproducción y volumen**: *"pausa la música"*, *"continúa"*, *"detén la música"*, *"siguiente canción"*, *"canción anterior"*, *"sube el volumen"*, *"volumen al 50%"*
+- **Canciones, artistas y álbumes completos**: *"pon World is Mine"*, *"reproduce el álbum Random Access Memories"*
+- **Playlists persistentes**: *"crea una playlist llamada Gimnasio"*, *"agrega esta canción a la playlist Gimnasio"*, *"agrega Instant Crush a la playlist Gimnasio"*, *"pon mi playlist Gimnasio en aleatorio"*, *"¿qué playlists tengo?"*
+- **Jam Colaborativa (con AI DJ y sala web en `/jam`)**: *"organiza una jam de rock en español"*, *"agrega Música Ligera a la jam"*, *"termina la jam"*. Tus invitados en el mismo Wi-Fi abren `http://<IP_DE_TU_PC>:8765/jam` desde su celular para agregar y votar canciones en la cola en vivo.
+
+---
+
 ## Inicio Rápido (Prueba hoy mismo en tu Laptop antes de abrir el Echo Dot)
 
 ### 1. Instalar entorno local (Python 3.12 + `uv`)

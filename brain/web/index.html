@@ -14,15 +14,17 @@
       <span class="brand-sub">Echo Dot Gen-3 · Alpine Linux + Kokoro</span>
     </div>
     <div class="topbar-meta">
+      <div class="pill" id="pill-clock">--:--</div>
       <div class="pill" id="pill-wake">Wake: cargando</div>
       <div class="pill" id="pill-tts">TTS: cargando</div>
       <div class="pill" id="pill-llm">IA: cargando</div>
+      <a class="pill link-pill" href="/jam" target="_blank">Sala Jam ↗</a>
     </div>
   </header>
 
   <main class="deck">
-    <!-- Left Hardware Column: Physical Echo Dot Puck + Ring + Live Controls -->
-    <section class="hardware-bay" aria-label="Dispositivo Echo Dot">
+    <!-- Left Hardware Column: Physical Echo Dot Puck + Now Playing Deck -->
+    <section class="hardware-bay" aria-label="Dispositivo Echo Dot y Reproductor">
       <div class="satellite-bar">
         <label for="satellite-select">Satélite activo</label>
         <select id="satellite-select"></select>
@@ -59,6 +61,23 @@
         </div>
       </div>
 
+      <!-- Compact Live Media / Now Playing Card -->
+      <div class="now-playing-card">
+        <div class="np-head">
+          <span class="np-badge" id="np-state-badge">Detenido</span>
+          <span class="mono np-vol-label" id="np-vol-label">Vol 70%</span>
+        </div>
+        <div class="np-title" id="np-title">Nada reproduciéndose</div>
+        <div class="np-artist" id="np-artist">Pide una canción, álbum o inicia una Jam</div>
+        <div class="np-controls">
+          <button class="btn small" id="btn-media-prev" title="Anterior">⏮</button>
+          <button class="btn small primary" id="btn-media-toggle" title="Reproducir / Pausar">▶ / ⏸</button>
+          <button class="btn small" id="btn-media-stop" title="Detener">⏹</button>
+          <button class="btn small" id="btn-media-next" title="Siguiente">⏭</button>
+        </div>
+        <input type="range" id="media-volume-slider" min="0" max="100" step="5" value="70" aria-label="Volumen de música">
+      </div>
+
       <div class="quick-actions">
         <button class="btn primary" id="btn-browser-mic">Conectar micrófono de esta PC</button>
         <div class="btn-row">
@@ -72,23 +91,23 @@
       </div>
     </section>
 
-    <!-- Right Operations Column: Conversation + Settings Tabs -->
+    <!-- Right Operations Column: Conversation + Smart-Speaker Tabs -->
     <section class="ops-bay">
       <div class="transcript-panel">
         <div class="panel-head">
-          <h2>Conversación en vivo</h2>
+          <h2>Conversación y comandos</h2>
           <button class="btn ghost small" id="btn-clear-history">Limpiar memoria</button>
         </div>
         <div class="transcript-log" id="transcript-log">
           <div class="empty-msg">
-            Di <strong>"Miku"</strong> cerca del Echo Dot (o escribe abajo) para conversar con tu servidor IA y escuchar a Kokoro.
+            Prueba decir <strong>"Miku, qué hora es"</strong>, <strong>"cómo está el clima"</strong>, <strong>"pon el álbum Discovery"</strong>, <strong>"crea una playlist Favoritas"</strong> o <strong>"organiza una jam de rock"</strong>.
           </div>
         </div>
         <form class="prompt-form" id="prompt-form">
           <input
             type="text"
             id="prompt-input"
-            placeholder="Envía un texto directo a Miku (hablará con Kokoro en el satélite activo)..."
+            placeholder="Escribe un comando o pregunta para Miku (ej. 'qué clima hace' o 'pon música de Daft Punk')..."
             autocomplete="off"
           >
           <button type="submit" class="btn primary">Enviar</button>
@@ -97,13 +116,85 @@
 
       <div class="config-panel">
         <nav class="tabs" role="tablist">
-          <button class="tab active" data-tab="llm" role="tab" aria-selected="true">Servidor IA (Laptop / PC)</button>
-          <button class="tab" data-tab="tts" role="tab" aria-selected="false">Voz Kokoro</button>
-          <button class="tab" data-tab="wake" role="tab" aria-selected="false">Wake Word "Miku"</button>
+          <button class="tab active" data-tab="music" role="tab">Música y Playlists</button>
+          <button class="tab" data-tab="jam" role="tab">Jam Colaborativa</button>
+          <button class="tab" data-tab="weather" role="tab">Hora y Clima</button>
+          <button class="tab" data-tab="llm" role="tab">Servidor IA</button>
+          <button class="tab" data-tab="tts" role="tab">Kokoro TTS</button>
+          <button class="tab" data-tab="wake" role="tab">Wake Word</button>
         </nav>
 
-        <!-- Tab 1: AI Server Profiles -->
-        <div class="tab-pane active" id="tab-llm">
+        <!-- Tab: Music, Albums & Playlists -->
+        <div class="tab-pane active" id="tab-music">
+          <div class="inline-form">
+            <input type="text" id="media-search-input" placeholder="Canción, artista o álbum (ej. Random Access Memories)...">
+            <button class="btn primary" id="btn-play-song">Reproducir canción</button>
+            <button class="btn" id="btn-play-album">Reproducir álbum</button>
+          </div>
+
+          <div class="split-box">
+            <div class="subcard">
+              <div class="subcard-head">
+                <h3>Playlists guardadas</h3>
+              </div>
+              <div class="inline-form compact">
+                <input type="text" id="playlist-new-name" placeholder="Nueva playlist (ej. Gimnasio)">
+                <button class="btn small primary" id="btn-create-playlist">Crear</button>
+              </div>
+              <div class="list-box" id="playlists-list"></div>
+            </div>
+
+            <div class="subcard">
+              <div class="subcard-head">
+                <h3>Cola siguiente</h3>
+                <button class="btn ghost small" id="btn-add-current-pl">+ Guardar actual en playlist</button>
+              </div>
+              <div class="list-box" id="queue-list"></div>
+            </div>
+          </div>
+          <span class="inline-feedback" id="music-feedback"></span>
+        </div>
+
+        <!-- Tab: Collaborative Jam -->
+        <div class="tab-pane" id="tab-jam">
+          <div class="inline-form">
+            <input type="text" id="jam-theme-input" placeholder="Estilo de la Jam (ej. rock en español, city pop, anime, fiesta)...">
+            <button class="btn primary" id="btn-jam-start">Organizar Jam</button>
+            <button class="btn danger" id="btn-jam-stop">Terminar Jam</button>
+          </div>
+          <div class="jam-banner" id="jam-banner">
+            No hay una sesión Jam activa. Inicia una arriba o dile a Miku: "organiza una jam de rock".
+          </div>
+          <div class="inline-form compact">
+            <input type="text" id="jam-add-input" placeholder="Agregar canción a la cola de la Jam...">
+            <button class="btn small" id="btn-jam-add">Agregar a Jam</button>
+          </div>
+          <div class="list-box" id="jam-queue-list"></div>
+          <span class="inline-feedback" id="jam-feedback"></span>
+        </div>
+
+        <!-- Tab: Time & Weather -->
+        <div class="tab-pane" id="tab-weather">
+          <div class="form-grid">
+            <div class="field">
+              <label for="weather-city-input">Ciudad por defecto para el clima</label>
+              <input type="text" id="weather-city-input" placeholder="Ciudad de Mexico">
+            </div>
+            <div class="field">
+              <label>Consulta rápida (Open-Meteo sin API key)</label>
+              <div class="pane-actions">
+                <button class="btn primary" id="btn-save-weather">Guardar ciudad</button>
+                <button class="btn" id="btn-check-weather">Consultar clima ahora</button>
+              </div>
+            </div>
+          </div>
+          <div class="weather-card" id="weather-card">
+            Pulsa "Consultar clima ahora" o pregunta a Miku "¿cómo está el clima?".
+          </div>
+        </div>
+
+        <!-- Tab: AI Server Profiles -->
+        <div class="tab-pane" id="tab-llm">
           <div class="form-grid">
             <div class="field">
               <label for="llm-profile-select">Perfil de servidor activo</label>
@@ -133,7 +224,7 @@
           </div>
         </div>
 
-        <!-- Tab 2: Kokoro TTS -->
+        <!-- Tab: Kokoro TTS -->
         <div class="tab-pane" id="tab-tts">
           <div class="form-grid">
             <div class="field">
@@ -156,7 +247,7 @@
           </div>
         </div>
 
-        <!-- Tab 3: Wake Word & STT -->
+        <!-- Tab: Wake Word & STT -->
         <div class="tab-pane" id="tab-wake">
           <div class="form-grid">
             <div class="field">

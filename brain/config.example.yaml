@@ -97,3 +97,22 @@ tts:
   output_sample_rate: 24000
   # Solo si engine == kokoro_fastapi (ej. remsky/Kokoro-FastAPI en tu PC)
   kokoro_fastapi_url: "http://127.0.0.1:8880"
+
+weather:
+  # Ciudad por defecto cuando preguntas "¿cómo está el clima?" sin decir ciudad
+  default_city: "Ciudad de Mexico"
+  units: "metric"
+  timezone: "auto"
+
+media:
+  # auto (controla Spotify/MPRIS si está abierto, o reproduce vía yt-dlp/biblioteca local)
+  # Opciones: auto | mpris | stream_dot | local_ffplay | spotify
+  backend: "auto"
+  music_dir: "~/Music"
+  data_file: "../data/media_store.json"
+  default_volume: 70
+  # Pausa la música automáticamente cuando dices "Miku" y la reanuda al terminar de responder
+  duck_on_wake: true
+  # Opcional: token de Spotify Web API para buscar álbumes/playlists directamente en Spotify
+  spotify_access_token: ""
+  spotify_device_id: ""

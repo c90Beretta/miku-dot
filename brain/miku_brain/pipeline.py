@@ -10,7 +10,9 @@ from typing import Any
 
 from .config import BrainConfig
 from .llm import LLMClient, SentenceAccumulator
+from .media.manager import MediaManager
 from .protocol import PipelineState, SatelliteInfo, make_state_msg
+from .skills.router import SkillRouter
 from .stt import STTEngine
 from .tts_kokoro import KokoroTTSEngine
 from .vad import UtteranceEndpointDetector, pcm16_normalized_level
@@ -37,6 +39,8 @@ class SatelliteSession:
         send_json: SendJsonFn,
         send_bytes: SendBytesFn,
         broadcast: BroadcastFn,
+        media: MediaManager | None = None,
+        skills: SkillRouter | None = None,
     ) -> None:
         self.cfg = config
         self.info = SatelliteInfo(
@@ -49,6 +53,8 @@ class SatelliteSession:
         self._stt = stt
         self._llm = llm
         self._tts = tts
+        self._media = media
+        self._skills = skills
         self._send_json = send_json
         self._send_bytes = send_bytes
         self._broadcast = broadcast
@@ -146,6 +152,8 @@ class SatelliteSession:
 
         self.info.wake_count += 1
         logger.info("[%s] Wake triggered (%s via %s)", self.info.satellite_id, keyword, source)
+        if self._media is not None:
+            await self._media.duck_for_voice()
         await self.set_state(PipelineState.WAKE, f"Activado: {keyword}")
         self._vad.start_listening()
         await self.set_state(PipelineState.LISTENING, "Escuchando...")
@@ -201,6 +209,8 @@ class SatelliteSession:
                 if vad_res.speech_detected and vad_res.audio_bytes:
                     self._launch_turn(self._process_utterance_audio(vad_res.audio_bytes))
                 else:
+                    if self._media is not None:
+                        await self._media.unduck_after_voice()
                     await self.set_state(PipelineState.IDLE, "Sin voz detectada")
 
     async def submit_text_prompt(self, text: str) -> None:
@@ -236,6 +246,36 @@ class SatelliteSession:
     async def _respond_to_text(self, user_text: str) -> None:
         t0 = time.perf_counter()
         await self._emit_transcript("user", user_text, final=True)
+        target_sr = self.cfg.tts.output_sample_rate
+        keep_paused = False
+
+        # 1. Check built-in smart-speaker skills first (time, weather, music, playlists, jam, volume)
+        skill_res = None
+        if self._skills is not None:
+            skill_res = await self._skills.try_handle(
+                user_text, satellite_id=self.info.satellite_id
+            )
+
+        if skill_res is not None and skill_res.handled:
+            keep_paused = skill_res.keep_music_paused
+            await self.set_state(PipelineState.SPEAKING, f"Skill: {skill_res.intent}")
+            await self._speak_sentence(skill_res.spoken, target_sr)
+            await self._emit_transcript("assistant", skill_res.spoken, final=True)
+            await self._send_json({"type": "tts_end", "interrupted": False})
+            elapsed_ms = int((time.perf_counter() - t0) * 1000)
+            logger.info(
+                "[%s] Skill '%s' complete in %dms",
+                self.info.satellite_id,
+                skill_res.intent,
+                elapsed_ms,
+            )
+            self._wake.reset()
+            if self._media is not None and not keep_paused:
+                await self._media.unduck_after_voice()
+            await self.set_state(PipelineState.IDLE, f"Listo ({elapsed_ms} ms)")
+            return
+
+        # 2. Fall back to the user's configured AI server (Laptop or Desktop PC)
         await self.set_state(
             PipelineState.THINKING,
             f"Consultando {self.cfg.llm.get_active_profile().label}...",
@@ -244,7 +284,6 @@ class SatelliteSession:
         accumulator = SentenceAccumulator()
         full_chunks: list[str] = []
         started_speaking = False
-        target_sr = self.cfg.tts.output_sample_rate
 
         async for token in self._llm.stream_reply(self.info.satellite_id, user_text):
             full_chunks.append(token)
@@ -272,6 +311,8 @@ class SatelliteSession:
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         logger.info("[%s] Turn complete in %dms", self.info.satellite_id, elapsed_ms)
         self._wake.reset()
+        if self._media is not None and not keep_paused:
+            await self._media.unduck_after_voice()
         await self.set_state(PipelineState.IDLE, f"Listo ({elapsed_ms} ms)")
 
     async def _speak_sentence(self, sentence: str, target_sr: int) -> None:

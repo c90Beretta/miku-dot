@@ -127,6 +127,24 @@ class TTSConfig(BaseModel):
     kokoro_fastapi_url: str = "http://127.0.0.1:8880"
 
 
+class WeatherConfig(BaseModel):
+    default_city: str = "Ciudad de Mexico"
+    units: Literal["metric", "imperial"] = "metric"
+    timezone: str = "auto"
+
+
+class MediaConfig(BaseModel):
+    # auto (mpris -> stream -> local) | mpris | stream_dot | local_ffplay | spotify
+    backend: Literal["auto", "mpris", "stream_dot", "local_ffplay", "spotify"] = "auto"
+    music_dir: str = "~/Music"
+    data_file: str = "../data/media_store.json"
+    default_volume: int = 70
+    duck_on_wake: bool = True
+    # Optional Spotify Web API token / credentials
+    spotify_access_token: str = ""
+    spotify_device_id: str = ""
+
+
 class BrainConfig(BaseModel):
     server: ServerConfig = Field(default_factory=ServerConfig)
     models_dir: str = "../models"
@@ -135,6 +153,8 @@ class BrainConfig(BaseModel):
     stt: STTConfig = Field(default_factory=STTConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     tts: TTSConfig = Field(default_factory=TTSConfig)
+    weather: WeatherConfig = Field(default_factory=WeatherConfig)
+    media: MediaConfig = Field(default_factory=MediaConfig)
 
     # Resolved base directory for relative paths (not serialized)
     base_dir: Path = Field(default_factory=lambda: Path.cwd(), exclude=True)

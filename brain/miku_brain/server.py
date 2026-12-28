@@ -15,14 +15,25 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .config import BrainConfig, LLMProfile, load_config
 from .llm import LLMClient
+from .media.manager import MediaManager
 from .pipeline import SatelliteSession
 from .protocol import (
     ConfigPatchRequest,
+    JamAddRequest,
+    JamJoinRequest,
+    JamStartRequest,
+    JamVoteRequest,
     LLMTestRequest,
+    MediaPlayRequest,
+    PlaylistCreateRequest,
+    PlaylistPlayRequest,
+    PlaylistTrackRequest,
     PromptRequest,
     TTSPreviewRequest,
     VolumeRequest,
 )
+from .skills.router import SkillRouter
+from .skills.time_weather import fetch_weather, get_current_time_info
 from .stt import STTEngine
 from .tts_kokoro import KokoroTTSEngine, pcm16_to_wav
 from .wakeword import WakeWordManager
@@ -42,6 +53,16 @@ class BrainRuntime:
         self.satellites: dict[str, SatelliteSession] = {}
         self.monitors: set[WebSocket] = set()
         self.recent_transcripts: list[dict[str, Any]] = []
+        self.media = MediaManager(
+            config,
+            broadcast=self.broadcast_monitor,
+            on_volume_sync=self.sync_satellites_volume,
+        )
+        self.skills = SkillRouter(config, self.media, self.llm)
+
+    async def sync_satellites_volume(self, level: int) -> None:
+        for sat in list(self.satellites.values()):
+            await sat.set_volume(level)
 
     async def broadcast_monitor(self, payload: dict[str, Any]) -> None:
         if payload.get("type") == "transcript":
@@ -91,6 +112,8 @@ class BrainRuntime:
                     "system_prompt": self.cfg.llm.system_prompt,
                 },
             },
+            "weather": self.cfg.weather.model_dump(),
+            "media": self.media.snapshot(),
             "satellites": [s.info.model_dump() for s in self.satellites.values()],
             "transcripts": self.recent_transcripts[-30:],
         }
@@ -157,6 +180,8 @@ def create_app(config: BrainConfig | None = None) -> FastAPI:
             runtime.cfg.stt.language = patch.stt_language
         if patch.wakeword_threshold is not None:
             runtime.wake_manager.update_threshold(patch.wakeword_threshold)
+        if patch.weather_default_city is not None:
+            runtime.cfg.weather.default_city = patch.weather_default_city.strip()
 
         snapshot = runtime.snapshot_status()
         await runtime.broadcast_monitor({"type": "config_updated", "status": snapshot})
@@ -235,6 +260,100 @@ def create_app(config: BrainConfig | None = None) -> FastAPI:
         runtime.llm.clear_history(satellite_id)
         return {"ok": True, "satellite_id": satellite_id}
 
+    # ---- Smart-Speaker Skills: Time, Weather, Media, Albums, Playlists & Jam ----
+
+    @app.get("/api/skills/time")
+    async def skill_time() -> dict[str, Any]:
+        return get_current_time_info(runtime.cfg.weather.timezone)
+
+    @app.get("/api/skills/weather")
+    async def skill_weather(city: str | None = None) -> dict[str, Any]:
+        return await fetch_weather(city, runtime.cfg.weather)
+
+    @app.get("/api/media/status")
+    async def media_status() -> dict[str, Any]:
+        await runtime.media.now_playing()
+        return runtime.media.snapshot()
+
+    @app.post("/api/media/play")
+    async def media_play(req: MediaPlayRequest) -> dict[str, Any]:
+        if req.album:
+            return await runtime.media.play_album(req.query, added_by=req.added_by)
+        return await runtime.media.play_query(req.query, added_by=req.added_by)
+
+    @app.post("/api/media/pause")
+    async def media_pause() -> dict[str, Any]:
+        return await runtime.media.pause()
+
+    @app.post("/api/media/resume")
+    async def media_resume() -> dict[str, Any]:
+        return await runtime.media.resume()
+
+    @app.post("/api/media/stop")
+    async def media_stop() -> dict[str, Any]:
+        return await runtime.media.stop()
+
+    @app.post("/api/media/next")
+    async def media_next() -> dict[str, Any]:
+        return await runtime.media.next_track()
+
+    @app.post("/api/media/previous")
+    async def media_previous() -> dict[str, Any]:
+        return await runtime.media.previous_track()
+
+    @app.post("/api/media/volume")
+    async def media_volume(req: VolumeRequest) -> dict[str, Any]:
+        return await runtime.media.set_volume(level=req.level)
+
+    @app.get("/api/playlists")
+    async def playlists_list() -> dict[str, Any]:
+        return {"playlists": runtime.media.list_playlists()}
+
+    @app.post("/api/playlists")
+    async def playlists_create(req: PlaylistCreateRequest) -> dict[str, Any]:
+        return await runtime.media.create_playlist(req.name, req.description)
+
+    @app.delete("/api/playlists/{name}")
+    async def playlists_delete(name: str) -> dict[str, Any]:
+        return await runtime.media.delete_playlist(name)
+
+    @app.post("/api/playlists/{name}/tracks")
+    async def playlists_add_track(name: str, req: PlaylistTrackRequest) -> dict[str, Any]:
+        return await runtime.media.add_to_playlist(name, track_query=req.query)
+
+    @app.delete("/api/playlists/{name}/tracks/{track_id}")
+    async def playlists_remove_track(name: str, track_id: str) -> dict[str, Any]:
+        return await runtime.media.remove_from_playlist(name, track_id)
+
+    @app.post("/api/playlists/{name}/play")
+    async def playlists_play(name: str, req: PlaylistPlayRequest | None = None) -> dict[str, Any]:
+        shuffle = req.shuffle if req else False
+        return await runtime.media.play_playlist(name, shuffle=shuffle)
+
+    @app.get("/api/jam")
+    async def jam_status() -> dict[str, Any]:
+        return {"jam": runtime.media.jam.model_dump() if runtime.media.jam else None, "media": runtime.media.snapshot()}
+
+    @app.post("/api/jam/start")
+    async def jam_start(req: JamStartRequest) -> dict[str, Any]:
+        return await runtime.media.start_jam(theme=req.theme, host=req.host, llm_client=runtime.llm)
+
+    @app.post("/api/jam/join")
+    async def jam_join(req: JamJoinRequest) -> dict[str, Any]:
+        return await runtime.media.join_jam(req.participant)
+
+    @app.post("/api/jam/tracks")
+    async def jam_add_track(req: JamAddRequest) -> dict[str, Any]:
+        return await runtime.media.jam_add_track(req.query, added_by=req.added_by)
+
+    @app.post("/api/jam/vote")
+    async def jam_vote(req: JamVoteRequest) -> dict[str, Any]:
+        return await runtime.media.jam_vote_track(req.track_id, voter=req.voter)
+
+    @app.post("/api/jam/stop")
+    async def jam_stop() -> dict[str, Any]:
+        return await runtime.media.stop_jam()
+
     # ---- WebSocket: Echo Dot / LocalDot / Desktop Satellite ----
 
     @app.websocket("/ws/satellite/{satellite_id}")
@@ -263,6 +382,8 @@ def create_app(config: BrainConfig | None = None) -> FastAPI:
             send_json=send_json,
             send_bytes=send_bytes,
             broadcast=runtime.broadcast_monitor,
+            media=runtime.media,
+            skills=runtime.skills,
         )
         runtime.satellites[satellite_id] = session
         await runtime.broadcast_monitor(
@@ -319,5 +440,9 @@ def create_app(config: BrainConfig | None = None) -> FastAPI:
         @app.get("/")
         async def index() -> FileResponse:
             return FileResponse(str(web_dir / "index.html"))
+
+        @app.get("/jam")
+        async def jam_room() -> FileResponse:
+            return FileResponse(str(web_dir / "jam.html"))
 
     return app

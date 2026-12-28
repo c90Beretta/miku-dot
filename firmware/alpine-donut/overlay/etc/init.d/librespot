@@ -1,0 +1,36 @@
+#!/sbin/openrc-run
+# OpenRC service for librespot (Spotify Connect) sharing ALSA dmix with Kokoro TTS
+
+name="librespot"
+description="Spotify Connect speaker receiver for Miku-Dot (Alpine Linux)"
+
+[ -f /etc/conf.d/librespot ] && . /etc/conf.d/librespot
+
+command="/usr/bin/librespot"
+command_args="--name \"${LIBRESPOT_NAME:-Miku Dot}\" \
+  --device-type ${LIBRESPOT_DEVICE_TYPE:-speaker} \
+  --bitrate ${LIBRESPOT_BITRATE:-320} \
+  --backend alsa \
+  --device ${LIBRESPOT_ALSA_DEVICE:-miku_speaker} \
+  --initial-volume ${LIBRESPOT_INITIAL_VOLUME:-70} \
+  --enable-volume-normalisation \
+  --cache ${LIBRESPOT_CACHE:-/var/cache/librespot} \
+  --onevent ${LIBRESPOT_HOOK:-/usr/local/bin/miku-librespot-hook.sh}"
+
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/librespot.log"
+error_log="/var/log/librespot.log"
+
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=0
+
+depend() {
+    need net localmount
+    after alsa wpa_supplicant avahi-daemon
+}
+
+start_pre() {
+    checkpath --directory --owner root:root --mode 0755 "${LIBRESPOT_CACHE:-/var/cache/librespot}"
+}

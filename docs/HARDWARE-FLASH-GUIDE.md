@@ -89,9 +89,10 @@ python3 firmware/flasher/miku_flasher.py flash \
 
 Al reiniciar en Slot B:
 1. El anillo LED hará una animación de arranque **Miku Teal (`#39C5BB`)**.
-2. Alpine Linux levanta Wi-Fi y el servicio OpenRC `/etc/init.d/miku-satellite`.
+2. Alpine Linux levanta Wi-Fi, **ALSA `dmix`** (compartido entre voz Kokoro y música), **Spotify Connect (`librespot`)**, **Bluetooth A2DP (`bluez-alsa`)** y el servicio OpenRC `/etc/init.d/miku-satellite`.
 3. `miku-satellite` se conecta por WebSocket a `miku-brain` en tu laptop o PC de escritorio.
-4. Di **"Miku"** → el anillo brilla en turquesa → habla → **Kokoro** te responde por el altavoz del Dot usando la IA de tu computadora.
+4. En tu app de Spotify verás el dispositivo **"Miku Dot"** por Wi-Fi (o emparéjalo por Bluetooth ejecutando `ssh root@miku-dot.local miku-bt-pair.sh`).
+5. Di **"Miku"** → la música se pausa suavemente → el anillo brilla en turquesa → habla → **Kokoro** te responde por el altavoz del Dot y la música se reanuda sola.
 
 ---
 

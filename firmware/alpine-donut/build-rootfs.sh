@@ -63,9 +63,13 @@ fi
 echo "[miku-rootfs] Extrayendo Alpine minirootfs..."
 tar -xzf "${TARBALL}" -C "${ROOTFS_DIR}"
 
-echo "[miku-rootfs] Aplicando overlay de Echo Dot Gen-3 (ALSA, OpenRC, módulos, config)..."
+echo "[miku-rootfs] Aplicando overlay de Echo Dot Gen-3 (ALSA, OpenRC, Bluetooth A2DP, librespot, config)..."
 cp -a "${SCRIPT_DIR}/overlay/." "${ROOTFS_DIR}/"
-chmod +x "${ROOTFS_DIR}/etc/init.d/miku-satellite"
+chmod +x "${ROOTFS_DIR}/etc/init.d/miku-satellite" \
+         "${ROOTFS_DIR}/etc/init.d/librespot" \
+         "${ROOTFS_DIR}/etc/init.d/bluealsa-aplay" \
+         "${ROOTFS_DIR}/usr/local/bin/miku-librespot-hook.sh" \
+         "${ROOTFS_DIR}/usr/local/bin/miku-bt-pair.sh"
 
 echo "[miku-rootfs] Instalando código de miku-satellite en /opt/miku-satellite..."
 mkdir -p "${ROOTFS_DIR}/opt/miku-satellite"
@@ -94,8 +98,12 @@ cat > "${ROOTFS_DIR}/usr/local/bin/miku-firstboot.sh" <<'FIRSTBOOT'
 set -e
 apk update
 apk add --no-cache \
-    openrc alsa-utils alsaconf wpa_supplicant dhcpcd openssh \
+    openrc dbus avahi alsa-utils alsaconf \
+    bluez bluez-openrc bluez-alsa bluez-alsa-openrc bluez-alsa-utils \
+    wpa_supplicant dhcpcd openssh \
     i2c-tools python3 py3-yaml py3-websockets ca-certificates
+apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing librespot || true
+adduser root lp 2>/dev/null || true
 ln -sf /opt/miku-satellite/miku_satellite /usr/lib/python3*/site-packages/miku_satellite 2>/dev/null || true
 rc-update add devfs sysinit
 rc-update add dmesg sysinit
@@ -105,7 +113,13 @@ rc-update add modules boot
 rc-update add hostname boot
 rc-update add networking boot
 rc-update add wpa_supplicant boot
+rc-update add dbus default
+rc-update add avahi-daemon default
 rc-update add alsa default
+rc-update add bluetooth default
+rc-update add bluealsad default
+rc-update add bluealsa-aplay default
+rc-update add librespot default
 rc-update add sshd default
 rc-update add miku-satellite default
 FIRSTBOOT

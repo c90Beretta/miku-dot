@@ -414,6 +414,50 @@ def create_app(config: BrainConfig | None = None) -> FastAPI:
             await session.close()
             logger.info("Satellite disconnected: %s", satellite_id)
 
+    # ---- WebSocket: Keyless Spicetify Bridge (Spotify Desktop -> Miku-Brain) ----
+
+    @app.websocket("/ws/spotify-bridge")
+    async def ws_spotify_bridge(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await runtime.media.spotify.attach_spicetify(websocket)
+        await runtime.broadcast_monitor({"type": "media_updated", "media": runtime.media.snapshot()})
+        try:
+            while True:
+                raw = await websocket.receive_text()
+                try:
+                    payload = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(payload, dict):
+                    continue
+                pushed = runtime.media.spotify.handle_incoming_message(payload)
+                if pushed is not None:
+                    # Live Now Playing push from Spotify Desktop
+                    tr_data = pushed.get("track")
+                    if isinstance(tr_data, dict) and tr_data.get("title"):
+                        from .media.models import Track
+
+                        runtime.media.current_track = Track(
+                            title=str(tr_data.get("title", "")),
+                            artist=str(tr_data.get("artist", "Spotify")),
+                            album=str(tr_data.get("album", "")),
+                            duration_sec=int(tr_data.get("duration_sec", 0)),
+                            source="spotify",
+                            uri=str(tr_data.get("uri", "")),
+                            thumbnail=str(tr_data.get("thumbnail", "")),
+                            added_by="Spotify",
+                        )
+                        runtime.media.state = "playing" if pushed.get("is_playing") else "paused"
+                        runtime.media.active_backend = "spotify:spicetify"
+                    await runtime.broadcast_monitor(
+                        {"type": "media_updated", "media": runtime.media.snapshot()}
+                    )
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await runtime.media.spotify.detach_spicetify(websocket)
+            await runtime.broadcast_monitor({"type": "media_updated", "media": runtime.media.snapshot()})
+
     # ---- WebSocket: Control Center Live Monitor ----
 
     @app.websocket("/ws/monitor")

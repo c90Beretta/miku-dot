@@ -1,0 +1,2 @@
+# BlueZ-ALSA daemon configuration: enable A2DP Sink (high-quality stereo music receiver)
+BLUEALSAD_OPTS="-p a2dp-sink --a2dp-volume"

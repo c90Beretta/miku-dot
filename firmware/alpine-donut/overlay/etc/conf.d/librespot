@@ -1,0 +1,10 @@
+# Configuración de librespot (Spotify Connect) en Echo Dot Gen-3 (Alpine Linux)
+# Tu Echo Dot aparecerá nativamente en Spotify como "Miku Dot" vía Wi-Fi (320 kbps).
+
+LIBRESPOT_NAME="Miku Dot"
+LIBRESPOT_DEVICE_TYPE="speaker"
+LIBRESPOT_BITRATE="320"
+LIBRESPOT_ALSA_DEVICE="miku_speaker"
+LIBRESPOT_INITIAL_VOLUME="70"
+LIBRESPOT_CACHE="/var/cache/librespot"
+LIBRESPOT_HOOK="/usr/local/bin/miku-librespot-hook.sh"

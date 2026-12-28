@@ -140,6 +140,21 @@
     el("np-vol-label").textContent = `Vol ${media.volume}%`;
     el("media-volume-slider").value = media.volume;
 
+    const pillSp = el("pill-spotify");
+    if (pillSp && media.spotify) {
+      const m = media.spotify.mode;
+      if (m === "spicetify") {
+        pillSp.textContent = "Spotify: Spicetify (Sin API Key)";
+        pillSp.classList.add("ok");
+      } else if (m === "mpris") {
+        pillSp.textContent = "Spotify: MPRIS (playerctl)";
+        pillSp.classList.add("ok");
+      } else {
+        pillSp.textContent = "Spotify: en espera";
+        pillSp.classList.remove("ok");
+      }
+    }
+
     if (media.current_track) {
       el("np-title").textContent = media.current_track.title;
       const alb = media.current_track.album ? ` · ${media.current_track.album}` : "";

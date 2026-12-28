@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# Bridges incoming Bluetooth A2DP audio streams directly into ALSA dmix (`miku_speaker`)
+# so Bluetooth Spotify playback coexists with Kokoro TTS and librespot simultaneously.
+
+name="bluealsa-aplay"
+description="Bluetooth A2DP Sink playback bridge to ALSA miku_speaker"
+command="/usr/bin/bluealsa-aplay"
+command_args="--pcm=miku_speaker --profile-a2dp 00:00:00:00:00:00"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/bluealsa-aplay.log"
+error_log="/var/log/bluealsa-aplay.log"
+
+supervisor="supervise-daemon"
+respawn_delay=3
+respawn_max=0
+
+depend() {
+    need bluetooth bluealsad
+    after alsa
+}

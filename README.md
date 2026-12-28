@@ -40,6 +40,23 @@ Miku responde al instante (<5 ms) a funciones de bocina inteligente con **pausa 
 
 ---
 
+## Integración Spotify (Sin Spotify Web API Key)
+
+El Echo Dot Gen-3 con Alpine Linux ya incluye **dos vías** para sonar música de Spotify compartiendo el altavoz con Kokoro TTS vía ALSA `dmix`:
+
+1. **Spotify Connect por Wi-Fi (`librespot`)** *(recomendado)*: al arrancar Alpine Linux, tu Echo Dot aparece nativamente en la app de Spotify (laptop, PC de escritorio y celular) como **"Miku Dot"** a 320 kbps sin depender de Bluetooth.
+2. **Bluetooth A2DP Sink (`bluez` + `bluez-alsa`)**: ejecuta `miku-bt-pair.sh` por SSH en el Echo Dot y emparéjalo como bocina Bluetooth **"Miku Dot"**. El micrófono sigue viajando por Wi-Fi a `miku-brain`, así que el audio de música nunca baja a calidad telefónica.
+
+### Control Total de Spotify Desktop desde Miku-Brain (Cero Credenciales)
+- **Automático vía MPRIS (`playerctl`)**: con Spotify abierto en Linux, Miku ya lee la canción actual, pausa/reanuda (con ducking automático al decir *"Miku"*), cambia pista y ajusta volumen.
+- **Búsqueda de canciones, álbumes completos, cola y playlists de Spotify vía Spicetify** *(1 comando, cero API key)*:
+  ```bash
+  bash integrations/spicetify/install-spicetify-bridge.sh
+  ```
+  Esto instala `miku-bridge.js` en tu Spicetify, conectándolo por WebSocket local (`ws://127.0.0.1:8765/ws/spotify-bridge`) a `miku-brain`. Así, cuando le digas *"Miku, pon el álbum Random Access Memories"* o *"pon mi playlist de Spotify"*, Miku lo busca y reproduce directamente en tu Spotify sonando en el Echo Dot.
+
+---
+
 ## Inicio Rápido (Prueba hoy mismo en tu Laptop antes de abrir el Echo Dot)
 
 ### 1. Instalar entorno local (Python 3.12 + `uv`)

@@ -19,6 +19,7 @@ import httpx
 
 from ..config import BrainConfig
 from .models import JamSession, Playlist, Track
+from .spotify_bridge import SpotifyDesktopBridge, normalize_spotify_uri
 
 logger = logging.getLogger("miku_brain.media")
 
@@ -44,6 +45,7 @@ class MediaManager:
         self.cfg = config
         self._broadcast = broadcast
         self._on_volume_sync = on_volume_sync
+        self.spotify = SpotifyDesktopBridge()
 
         self.store_path: Path = config.resolve_path(config.media.data_file)
         self.music_dir: Path = Path(config.media.music_dir).expanduser()
@@ -200,20 +202,31 @@ class MediaManager:
         album_mode: bool = False,
         added_by: str = "Miku",
     ) -> list[Track]:
-        # 1. Check local music library first
+        # 1. Keyless Spotify Desktop Bridge (Spicetify RPC or direct spotify: URI)
+        if self.spotify.spicetify_connected or normalize_spotify_uri(query):
+            sp_desk = await self.spotify.search(
+                query,
+                kind="album" if album_mode else "track",
+                limit=limit,
+                added_by=added_by,
+            )
+            if sp_desk:
+                return sp_desk
+
+        # 2. Local music library (~/Music)
         local_hits = self.search_local_library(query, limit=limit, album_mode=album_mode)
         if local_hits and (album_mode or len(local_hits) >= 1):
             for t in local_hits:
                 t.added_by = added_by
             return local_hits
 
-        # 2. Check Spotify Web API if user configured a token
+        # 3. Optional Spotify Web API (only if user explicitly configured an access token)
         if self.cfg.media.spotify_access_token:
             sp_hits = await self._search_spotify(query, limit=limit, album_mode=album_mode, added_by=added_by)
             if sp_hits:
                 return sp_hits
 
-        # 3. Search via yt-dlp (zero API keys, streams full songs and albums)
+        # 4. Fallback: yt-dlp streaming audio
         return await asyncio.to_thread(
             self._search_ytdlp_sync, query, limit, album_mode, added_by
         )
@@ -396,12 +409,19 @@ class MediaManager:
         self.current_track = track
         self.state = "playing"
 
-        # Route to Spotify Connect if track is a Spotify URI and token is present
-        if track.source == "spotify" and self.cfg.media.spotify_access_token:
-            self.active_backend = "spotify"
-            await self._spotify_play_uri(track.uri)
-            await self._emit_update()
-            return
+        # Route to keyless Spotify Desktop (Spicetify / MPRIS playerctl) first!
+        if track.source == "spotify" and track.uri.startswith("spotify:"):
+            if self.spotify.spicetify_connected or self.spotify.is_mpris_spotify_running():
+                ok = await self.spotify.play_uri(track.uri, shuffle=self.shuffle)
+                if ok:
+                    self.active_backend = f"spotify:{self.spotify.mode}"
+                    await self._emit_update()
+                    return
+            if self.cfg.media.spotify_access_token:
+                self.active_backend = "spotify:web_api"
+                await self._spotify_play_uri(track.uri)
+                await self._emit_update()
+                return
 
         # Play local file or resolved yt-dlp audio stream with ffplay
         media_input = track.uri
@@ -459,7 +479,25 @@ class MediaManager:
     # ---------------- Public Media Controls ----------------
 
     async def now_playing(self) -> dict[str, Any]:
-        # Prefer active internal playback; otherwise check desktop MPRIS (Spotify/VLC/Browser)
+        # Check live Spicetify / Spotify Desktop state first when active
+        if self.spotify.mode != "offline" and self.active_backend in ("none", "mpris", "spotify:spicetify", "spotify:mpris"):
+            sp_np = await self.spotify.get_now_playing()
+            if sp_np is not None:
+                m_state, tr = sp_np
+                self.current_track = tr
+                self.state = m_state
+                self.active_backend = f"spotify:{self.spotify.mode}"
+                alb = f", del álbum {tr.album}" if tr.album else ""
+                estado = "Está sonando en Spotify" if m_state == "playing" else "Tienes en pausa en Spotify"
+                return {
+                    "playing": m_state == "playing",
+                    "state": m_state,
+                    "backend": self.active_backend,
+                    "track": tr.model_dump(),
+                    "spoken": f"{estado}: {tr.title} de {tr.artist}{alb}.",
+                }
+
+        # Prefer active internal playback; otherwise check generic desktop MPRIS (VLC/Browser)
         if self.state in ("playing", "paused") and self.current_track is not None:
             tr = self.current_track
             alb = f", del álbum {tr.album}" if tr.album else ""
@@ -547,6 +585,11 @@ class MediaManager:
                 await self._emit_update()
                 return {"ok": True, "state": "paused", "spoken": "Música pausada."}
 
+        if self.spotify.mode != "offline" and await self.spotify.pause():
+            self.state = "paused"
+            await self._emit_update()
+            return {"ok": True, "state": "paused", "spoken": "Música en pausa."}
+
         if self._has_playerctl() and self.get_mpris_now_playing():
             self._mpris_cmd("pause")
             self.state = "paused"
@@ -572,6 +615,11 @@ class MediaManager:
         if self.current_track is not None and self.active_backend in ("ffplay", "virtual"):
             await self._start_track(self.current_track)
             return {"ok": True, "state": "playing", "spoken": f"Reanudando {self.current_track.title}."}
+
+        if self.spotify.mode != "offline" and await self.spotify.play():
+            self.state = "playing"
+            await self._emit_update()
+            return {"ok": True, "state": "playing", "spoken": "Reproduciendo música en Spotify."}
 
         if self._has_playerctl():
             ok, _ = self._mpris_cmd("play")
@@ -622,6 +670,12 @@ class MediaManager:
                 "spoken": f"Siguiente canción: {nxt.title} de {nxt.artist}.",
             }
 
+        if self.spotify.mode != "offline" and await self.spotify.next_track():
+            await asyncio.sleep(0.25)
+            np_info = await self.now_playing()
+            await self._emit_update()
+            return {"ok": True, "spoken": f"Siguiente canción. {np_info['spoken']}"}
+
         if self._has_playerctl() and self.get_mpris_now_playing():
             self._mpris_cmd("next")
             await asyncio.sleep(0.25)
@@ -645,6 +699,12 @@ class MediaManager:
                 "track": prev.model_dump(),
                 "spoken": f"Volviendo a {prev.title} de {prev.artist}.",
             }
+
+        if self.spotify.mode != "offline" and await self.spotify.previous_track():
+            await asyncio.sleep(0.25)
+            np_info = await self.now_playing()
+            await self._emit_update()
+            return {"ok": True, "spoken": f"Canción anterior. {np_info['spoken']}"}
 
         if self._has_playerctl() and self.get_mpris_now_playing():
             self._mpris_cmd("previous")
@@ -709,6 +769,10 @@ class MediaManager:
                 stderr=subprocess.DEVNULL,
             )
 
+        # Sync Spotify Desktop volume when active
+        if self.spotify.mode != "offline":
+            await self.spotify.set_volume(self.volume)
+
         # Sync Echo Dot hardware satellites (ALSA + 12-LED volume arc!)
         if self._on_volume_sync is not None:
             await self._on_volume_sync(self.volume)
@@ -738,6 +802,8 @@ class MediaManager:
         pl = Playlist(name=name.strip(), description=description.strip())
         self.playlists[key] = pl
         self._save_store()
+        if self.spotify.spicetify_connected:
+            await self.spotify.create_spotify_playlist(pl.name)
         await self._emit_update()
         return {
             "ok": True,
@@ -821,6 +887,22 @@ class MediaManager:
                 if key in k or k in key:
                     pl = candidate
                     break
+        if pl is None and self.spotify.spicetify_connected:
+            # Also search user's real Spotify playlists via Spicetify (zero API key!)
+            sp_pls = await self.spotify.list_spotify_playlists()
+            for cand in sp_pls:
+                cname = _slug(str(cand.get("name", "")))
+                if key == cname or key in cname or cname in key:
+                    uri = str(cand.get("uri", ""))
+                    if uri and await self.spotify.play_uri(uri, shuffle=shuffle):
+                        self.state = "playing"
+                        self.active_backend = "spotify:spicetify"
+                        await self._emit_update()
+                        modo = " en modo aleatorio" if shuffle else ""
+                        return {
+                            "ok": True,
+                            "spoken": f"Reproduciendo tu playlist de Spotify {cand['name']}{modo}.",
+                        }
         if pl is None:
             return {"ok": False, "spoken": f"No encontré ninguna playlist llamada {playlist_name}."}
         if not pl.tracks:
@@ -948,6 +1030,8 @@ class MediaManager:
         if self.state == "stopped":
             first = self.jam.queue.pop(0)
             await self._start_track(first)
+        elif self.spotify.spicetify_connected and track.uri.startswith("spotify:track:"):
+            await self.spotify.add_to_queue(track.uri)
         await self._emit_update()
         return {
             "ok": True,
@@ -986,6 +1070,7 @@ class MediaManager:
         return {
             "state": self.state,
             "backend": self.active_backend,
+            "spotify": self.spotify.status_snapshot(),
             "volume": self.volume,
             "shuffle": self.shuffle,
             "repeat": self.repeat,

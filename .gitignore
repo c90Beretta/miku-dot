@@ -20,8 +20,9 @@ firmware/out/
 firmware/work/
 
 # Local configs & secrets
-config.yaml
-satellite.yaml
+/brain/config.yaml
+/satellite/satellite.yaml
+firmware/alpine-donut/overlay/etc/wpa_supplicant/wpa_supplicant.conf
 .env
 *.wav
 !tests/fixtures/*.wav

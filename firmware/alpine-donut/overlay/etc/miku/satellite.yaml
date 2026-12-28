@@ -1,0 +1,40 @@
+# Configuración instalada en el Echo Dot Gen-3 (Alpine Linux)
+satellite_id: "echo-dot-gen3-donut"
+hardware: "echo-dot-gen3-donut"
+os_name: "alpine-linux"
+
+# Reemplaza estas IPs con la IP LAN de tu PC de escritorio y tu laptop
+brain_servers:
+  - "ws://192.168.1.50:8765"   # PC de escritorio (prioridad 1)
+  - "ws://192.168.1.20:8765"   # Laptop actual (failover prioridad 2)
+
+audio:
+  backend: "alsa"
+  capture_device: "miku_mic"
+  playback_device: "miku_speaker"
+  sample_rate: 16000
+  channels: 1
+  chunk_ms: 80
+  play_wake_chime: true
+  mute_mic_while_speaking: true
+  local_rms_gate: 0
+
+led_ring:
+  backend: "auto"
+  i2c_bus: 0
+  i2c_address: 0x3C
+  sysfs_dir: "/sys/class/leds"
+  led_count: 12
+  brightness: 0.75
+
+buttons:
+  backend: "evdev"
+  device_path: ""
+  key_map:
+    action: 116
+    mute: 248
+    vol_up: 115
+    vol_down: 114
+
+reconnect_delay_seconds: 2.0
+heartbeat_interval_seconds: 15.0

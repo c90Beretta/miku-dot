@@ -1,0 +1,9 @@
+ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=wheel
+update_config=1
+country=MX
+
+network={
+    ssid="TU_RED_WIFI"
+    psk="TU_CONTRASENA_WIFI"
+    key_mgmt=WPA-PSK
+}

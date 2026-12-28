@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# OpenRC service for Miku-Satellite on Alpine Linux (Echo Dot Gen-3 "donut")
+
+name="miku-satellite"
+description="Miku-Dot local AI voice satellite daemon"
+command="/usr/bin/python3"
+command_args="-m miku_satellite.cli -c /etc/miku/satellite.yaml run"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/miku-satellite.log"
+error_log="/var/log/miku-satellite.log"
+
+# Auto-restart if daemon crashes
+supervisor="supervise-daemon"
+respawn_delay=3
+respawn_max=0
+
+depend() {
+    need net localmount
+    after alsa wpa_supplicant
+}
+
+start_pre() {
+    checkpath --directory --owner root:root --mode 0755 /var/log
+    modprobe i2c-dev 2>/dev/null || true
+    modprobe leds-is31fl32xx 2>/dev/null || true
+}

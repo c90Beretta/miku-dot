@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miku-Dot · Consola de Control</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="ws-indicator" title="Estado de conexión"></span>
+      <h1>Miku-Dot</h1>
+      <span class="brand-sub">Echo Dot Gen-3 · Alpine Linux + Kokoro</span>
+    </div>
+    <div class="topbar-meta">
+      <div class="pill" id="pill-wake">Wake: cargando</div>
+      <div class="pill" id="pill-tts">TTS: cargando</div>
+      <div class="pill" id="pill-llm">IA: cargando</div>
+    </div>
+  </header>
+
+  <main class="deck">
+    <!-- Left Hardware Column: Physical Echo Dot Puck + Ring + Live Controls -->
+    <section class="hardware-bay" aria-label="Dispositivo Echo Dot">
+      <div class="satellite-bar">
+        <label for="satellite-select">Satélite activo</label>
+        <select id="satellite-select"></select>
+      </div>
+
+      <div class="puck-stage">
+        <div class="puck-glow" id="puck-glow"></div>
+        <div class="puck-shell" id="puck-shell">
+          <svg class="led-ring-svg" viewBox="0 0 240 240" aria-hidden="true">
+            <g id="led-ring-segments"></g>
+          </svg>
+          <div class="puck-top">
+            <button class="hw-btn hw-vol-down" id="btn-vol-down" title="Bajar volumen" aria-label="Bajar volumen">−</button>
+            <button class="hw-btn hw-vol-up" id="btn-vol-up" title="Subir volumen" aria-label="Subir volumen">+</button>
+            <button class="hw-btn hw-mute" id="btn-mute" title="Silenciar micrófono" aria-label="Silenciar micrófono">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="3" y1="3" x2="21" y2="21"></line>
+                <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"></path>
+                <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"></path>
+              </svg>
+            </button>
+            <button class="hw-btn hw-action" id="btn-action" title="Despertar / Interrumpir" aria-label="Acción">
+              <span class="action-circle"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="puck-status">
+        <div class="state-title" id="state-title">En espera</div>
+        <div class="state-detail" id="state-detail">Di "Miku" o pulsa el botón de acción</div>
+        <div class="meter-track" aria-label="Nivel de micrófono">
+          <div class="meter-fill" id="rms-meter"></div>
+        </div>
+      </div>
+
+      <div class="quick-actions">
+        <button class="btn primary" id="btn-browser-mic">Conectar micrófono de esta PC</button>
+        <div class="btn-row">
+          <button class="btn" id="btn-trigger-wake">Despertar "Miku"</button>
+          <button class="btn danger" id="btn-interrupt">Detener voz</button>
+        </div>
+      </div>
+
+      <div class="hw-meta" id="hw-meta">
+        <span>Sin satélite físico conectado — puedes probar con el micrófono del navegador o escribir un mensaje.</span>
+      </div>
+    </section>
+
+    <!-- Right Operations Column: Conversation + Settings Tabs -->
+    <section class="ops-bay">
+      <div class="transcript-panel">
+        <div class="panel-head">
+          <h2>Conversación en vivo</h2>
+          <button class="btn ghost small" id="btn-clear-history">Limpiar memoria</button>
+        </div>
+        <div class="transcript-log" id="transcript-log">
+          <div class="empty-msg">
+            Di <strong>"Miku"</strong> cerca del Echo Dot (o escribe abajo) para conversar con tu servidor IA y escuchar a Kokoro.
+          </div>
+        </div>
+        <form class="prompt-form" id="prompt-form">
+          <input
+            type="text"
+            id="prompt-input"
+            placeholder="Envía un texto directo a Miku (hablará con Kokoro en el satélite activo)..."
+            autocomplete="off"
+          >
+          <button type="submit" class="btn primary">Enviar</button>
+        </form>
+      </div>
+
+      <div class="config-panel">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="llm" role="tab" aria-selected="true">Servidor IA (Laptop / PC)</button>
+          <button class="tab" data-tab="tts" role="tab" aria-selected="false">Voz Kokoro</button>
+          <button class="tab" data-tab="wake" role="tab" aria-selected="false">Wake Word "Miku"</button>
+        </nav>
+
+        <!-- Tab 1: AI Server Profiles -->
+        <div class="tab-pane active" id="tab-llm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="llm-profile-select">Perfil de servidor activo</label>
+              <select id="llm-profile-select"></select>
+            </div>
+            <div class="field">
+              <label for="llm-base-url">URL OpenAI-compatible (Ollama, llama.cpp, vLLM, LM Studio)</label>
+              <input type="text" id="llm-base-url" class="mono" placeholder="http://192.168.1.50:11434/v1">
+            </div>
+            <div class="field">
+              <label for="llm-model">Modelo IA</label>
+              <input type="text" id="llm-model" class="mono" placeholder="qwen2.5:7b">
+            </div>
+            <div class="field">
+              <label for="llm-api-key">API Key (opcional en local)</label>
+              <input type="password" id="llm-api-key" class="mono" placeholder="ollama">
+            </div>
+          </div>
+          <div class="field full">
+            <label for="llm-system-prompt">Personalidad de Miku (system prompt)</label>
+            <textarea id="llm-system-prompt" rows="2"></textarea>
+          </div>
+          <div class="pane-actions">
+            <button class="btn primary" id="btn-save-llm">Guardar servidor IA</button>
+            <button class="btn" id="btn-test-llm">Probar conexión</button>
+            <span class="inline-feedback" id="llm-feedback"></span>
+          </div>
+        </div>
+
+        <!-- Tab 2: Kokoro TTS -->
+        <div class="tab-pane" id="tab-tts">
+          <div class="form-grid">
+            <div class="field">
+              <label for="tts-voice">Voz Kokoro</label>
+              <select id="tts-voice"></select>
+            </div>
+            <div class="field">
+              <label for="tts-speed">Velocidad: <span id="tts-speed-val" class="mono">1.05x</span></label>
+              <input type="range" id="tts-speed" min="0.65" max="1.6" step="0.05" value="1.05">
+            </div>
+          </div>
+          <div class="field full">
+            <label for="tts-preview-text">Texto de prueba para Kokoro</label>
+            <input type="text" id="tts-preview-text" value="Hola, soy Miku corriendo en Linux. Tu Echo Dot ya es completamente libre.">
+          </div>
+          <div class="pane-actions">
+            <button class="btn primary" id="btn-save-tts">Guardar voz</button>
+            <button class="btn" id="btn-preview-tts">Escuchar muestra Kokoro</button>
+            <span class="inline-feedback" id="tts-feedback"></span>
+          </div>
+        </div>
+
+        <!-- Tab 3: Wake Word & STT -->
+        <div class="tab-pane" id="tab-wake">
+          <div class="form-grid">
+            <div class="field">
+              <label for="wake-threshold">Umbral de detección "Miku": <span id="wake-threshold-val" class="mono">0.08</span></label>
+              <input type="range" id="wake-threshold" min="0.02" max="0.50" step="0.02" value="0.08">
+              <small class="hint">Menor valor = más sensible. Mayor valor = menos falsos positivos.</small>
+            </div>
+            <div class="field">
+              <label for="stt-lang">Idioma de reconocimiento (Whisper)</label>
+              <select id="stt-lang">
+                <option value="es">Español (es)</option>
+                <option value="en">English (en)</option>
+                <option value="ja">日本語 (ja)</option>
+                <option value="auto">Automático</option>
+              </select>
+            </div>
+          </div>
+          <div class="pane-actions">
+            <button class="btn primary" id="btn-save-wake">Aplicar sensibilidad</button>
+            <span class="inline-feedback" id="wake-feedback"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+# Configuración de Miku-Brain (Laptop o PC de Escritorio)
+# Copia este archivo a `brain/config.yaml` y ajusta las URLs de tu servidor IA.
+
+server:
+  host: "0.0.0.0"
+  port: 8765
+  cors_origins: ["*"]
+
+models_dir: "../models"
+
+wakeword:
+  # auto | sherpa_onnx | openwakeword | disabled
+  engine: "auto"
+  keyword: "miku"
+  # Variantes fonéticas calibradas contra Zipformer GigaSpeech para español e inglés
+  phrases:
+    - "MIKU"
+    - "MIKO"
+    - "MIKOU"
+    - "MICO"
+    - "MEEKO"
+    - "MEEKOO"
+    - "MI KU"
+    - "MEE KOO"
+    - "ME COO"
+    - "HEY MIKU"
+    - "OYE MIKU"
+  sherpa_model_dir: "../models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+  openwakeword_model_path: "../models/miku.onnx"
+  threshold: 0.08
+  boosting_score: 2.5
+  cooldown_seconds: 2.0
+
+vad:
+  sample_rate: 16000
+  silence_duration_ms: 1100
+  min_speech_ms: 280
+  max_utterance_seconds: 15.0
+  energy_threshold: 350.0
+  dynamic_noise_floor: true
+
+stt:
+  # faster_whisper | openai_api | mock
+  engine: "faster_whisper"
+  model: "base"
+  language: "es"
+  device: "auto"
+  compute_type: "int8"
+  # Solo si engine == openai_api (ej. whisper.cpp server o faster-whisper-server)
+  api_base_url: "http://127.0.0.1:8001/v1"
+  api_key: "local"
+
+llm:
+  # Perfil activo por defecto (puedes cambiarlo en vivo desde el panel web)
+  active_profile: "laptop_ollama"
+  max_history_turns: 12
+  temperature: 0.7
+  max_tokens: 320
+  timeout_seconds: 45.0
+  system_prompt: >-
+    Eres Miku, una asistente de voz rápida, amable y clara que vive dentro de un
+    Echo Dot modificado con Linux. Responde en español natural, de forma concisa
+    (2 a 4 oraciones salvo que te pidan detalle), sin usar markdown, asteriscos,
+    listas con viñetas ni emojis porque tu respuesta será leída en voz alta por Kokoro.
+  profiles:
+    laptop_ollama:
+      label: "Laptop Actual (Ollama)"
+      base_url: "http://127.0.0.1:11434/v1"
+      model: "qwen2.5:7b"
+      api_key: "ollama"
+    desktop_gpu:
+      label: "PC de Escritorio (Ollama / vLLM / llama.cpp)"
+      base_url: "http://192.168.1.50:11434/v1"
+      model: "qwen2.5:14b"
+      api_key: "local"
+    lm_studio:
+      label: "LM Studio Local"
+      base_url: "http://127.0.0.1:1234/v1"
+      model: "local-model"
+      api_key: "lm-studio"
+    llama_cpp:
+      label: "llama.cpp Server"
+      base_url: "http://127.0.0.1:8080/v1"
+      model: "default"
+      api_key: "local"
+
+tts:
+  # auto | kokoro_onnx | kokoro_fastapi | espeak
+  engine: "auto"
+  model_path: "../models/kokoro-v1.0.int8.onnx"
+  voices_path: "../models/voices-v1.0.bin"
+  # Voces Kokoro en español: ef_dora (femenina), em_alex (masculina), em_santa
+  # Inglés: af_heart, af_bella, af_sky, am_adam | Japonés: jf_alpha
+  voice: "ef_dora"
+  lang: "es"
+  speed: 1.05
+  output_sample_rate: 24000
+  # Solo si engine == kokoro_fastapi (ej. remsky/Kokoro-FastAPI en tu PC)
+  kokoro_fastapi_url: "http://127.0.0.1:8880"

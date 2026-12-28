@@ -1,0 +1,49 @@
+# Configuración de Miku-Satellite (Echo Dot Gen-3 Alpine Linux o Simulador en Laptop)
+
+satellite_id: "echo-dot-gen3"
+hardware: "echo-dot-gen3-donut"
+os_name: "alpine-linux"
+
+# Lista priorizada de servidores Miku-Brain (failover automático Desktop PC <-> Laptop)
+brain_servers:
+  - "ws://127.0.0.1:8765"
+  # - "ws://192.168.1.50:8765"  # PC de escritorio
+  # - "ws://192.168.1.20:8765"  # Laptop
+
+audio:
+  # alsa (usa arecord/aplay en Echo Dot y Linux) | null (sin hardware de audio, solo tests)
+  backend: "alsa"
+  capture_device: "default"
+  playback_device: "default"
+  sample_rate: 16000
+  channels: 1
+  chunk_ms: 80
+  play_wake_chime: true
+  # Evita eco acustico pausando envío de micrófono mientras Kokoro habla
+  mute_mic_while_speaking: true
+  # Opcional: puerta RMS local para ahorrar Wi-Fi cuando la habitación está en silencio total (0 = desactivada)
+  local_rms_gate: 0
+
+led_ring:
+  # auto | is31fl3236_i2c | sysfs | terminal | none
+  backend: "auto"
+  i2c_bus: 0
+  # Dirección 7-bit IS31FL3236A (0x3C o 0x3F según pin AD en placa donut)
+  i2c_address: 0x3C
+  sysfs_dir: "/sys/class/leds"
+  led_count: 12
+  brightness: 0.75
+
+buttons:
+  # auto | evdev | disabled
+  backend: "auto"
+  device_path: ""
+  # Códigos Linux input key (evdev) típicos en Echo Dot Gen-3
+  key_map:
+    action: 116    # KEY_POWER / KEY_WAKEUP
+    mute: 248      # KEY_MICMUTE
+    vol_up: 115    # KEY_VOLUMEUP
+    vol_down: 114  # KEY_VOLUMEDOWN
+
+reconnect_delay_seconds: 2.0
+heartbeat_interval_seconds: 15.0

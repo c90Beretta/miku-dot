@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "miku-brain"
+version = "0.1.0"
+description = "Local AI Voice Brain for Echo Dot Gen-3 Brain-Swap: 'Miku' wake word, Whisper STT, OpenAI-compatible LLM, and Kokoro TTS"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "websockets>=13.0",
+    "pydantic>=2.9.0",
+    "pyyaml>=6.0.2",
+    "httpx>=0.27.2",
+    "numpy>=1.26.4",
+    "soundfile>=0.12.1",
+    "kokoro-onnx>=0.4.0",
+    "sherpa-onnx>=1.10.0",
+    "faster-whisper>=1.1.0",
+    "rich>=13.9.0",
+]
+
+[project.optional-dependencies]
+openwakeword = [
+    "openwakeword>=0.6.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+]
+
+[project.scripts]
+miku-brain = "miku_brain.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["miku_brain"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

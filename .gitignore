@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Models & large firmware artifacts
+models/
+*.onnx
+*.bin
+*.tar.bz2
+*.tar.gz
+*.img
+firmware/out/
+firmware/work/
+
+# Local configs & secrets
+config.yaml
+satellite.yaml
+.env
+*.wav
+!tests/fixtures/*.wav
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
